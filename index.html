@@ -70,6 +70,11 @@ select.ctrl-select{padding:7px 11px;border:1px solid var(--border2);border-radiu
 .data-table tr.sub td:first-child{padding-left:22px;color:var(--text3)}
 .tr-right{text-align:right}
 .data-table th.tr-right{text-align:right}
+.cc-fc-wrap{max-height:232px;overflow-y:auto;border:1px solid var(--border);border-radius:var(--r)}
+.cc-fc th{position:sticky;top:0;background:var(--bg2);z-index:1}
+.cc-fc td{padding:6px 10px}
+.cc-fc tr:last-child td{border-bottom:none}
+.cc-fc tr.cc-sw td{border-top:2px solid var(--border2)}
 .conv-row{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;border:1px solid var(--border);border-radius:var(--r);margin-bottom:8px;gap:12px}
 .conv-left{display:flex;align-items:center;gap:10px}
 .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;background:var(--text3)}
@@ -1636,7 +1641,7 @@ async function loadDistributionKpis(){
   const cap=MASTER.kapitaal||18640000, parts=MASTER.participaties||1864;
   const uit=Number(latest.uitkering);
   const ye=String(latest.peildatum).slice(5)==='12-31';
-  const per=ye?('boekjaar '+latest.jaar):('YTD '+latest.jaar);
+  const per=ye?('boekjaar '+latest.jaar):('YTD t/m '+ccDate(latest.peildatum));
   const dr=(uit/cap*100).toFixed(2).replace('.',',')+'%';
   const pp='€ '+Math.round(uit/parts).toLocaleString('nl-NL');
   ['fdDirect','pfDirect','kpiDirect'].forEach(id=>setTxt(id,dr));
@@ -1724,7 +1729,7 @@ async function loadFondsenOverview(){
   if(distRows&&distRows.length){
     const d=distRows[0], dr=Number(d.uitkering)/kap*100, ye=String(d.peildatum).slice(5)==='12-31';
     setTxt('foDirect',pctS(dr));
-    setTxt('foDirectSub','uitkering / kapitaal · '+(ye?('boekjaar '+d.jaar):('YTD '+d.jaar)));
+    setTxt('foDirectSub','uitkering / kapitaal · '+(ye?('boekjaar '+d.jaar):('YTD t/m '+ccDate(d.peildatum))));
   }
   const R=computeReturns(distRows,navRows,kap);
   if(R.totaal!=null){setTxt('foTotaal',pctS(R.totaal));setTxt('foTotaalSub',`direct ${pctS(R.direct)} · indirect ${pctS(R.indirect)} · ${R.refYear}`);}
@@ -1826,7 +1831,12 @@ async function renderForecast(){
     {label:'Liquiditeit (prognose)',data:lp.pts,borderColor:col,backgroundColor:col+'1f',borderWidth:2,tension:.25,pointRadius:3,fill:true},
     {label:'Minimumbuffer',data:labels.map(()=>lp.buffer),borderColor:RED,borderDash:[5,4],borderWidth:1.5,pointRadius:0}]},
     options:{responsive:true,maintainAspectRatio:false,plugins:{...legendBottom,tooltip:{callbacks:{label:c=>c.dataset.label+': '+fmtEUR(c.raw)}}},scales:{x:gridOpt,y:{...gridOpt,ticks:{...gridOpt.ticks,callback:v=>fmtK(v)}}}}});
-  document.getElementById('covRows').innerHTML=fc.length?(`<table class="data-table"><thead><tr><th>Testdatum</th><th class="tr-right">LTV</th><th class="tr-right">DSCR</th><th class="tr-right">Max AM/FM</th><th>Status</th></tr></thead><tbody>`+fc.map(r=>`<tr><td>${ccQLabel(r.T)}</td><td class="tr-right">${ccPct(r.ltv)}</td><td class="tr-right">${ccPct(r.dscr,0)}</td><td class="tr-right">${ccEUR(r.maxAmfm)}</td><td>${ccStatusBadge(r.stLtv.code!=='ok'?r.stLtv:r.stDscr)}</td></tr>`).join('')+`</tbody></table><div class="hint">Drempels t/m 26-06-2030: LTV soft 62,5% / hard 67,5% · DSCR soft 130% / hard 120%. Scenario: ${fc[0].scenName}. Schema per testdatum: ${[...new Set(fc.map(r=>r.version.version))].join(' → ')}.</div>`):'<div class="note">Geen scenariodata voor de covenant-vooruitblik.</div>';
+  document.getElementById('covRows').innerHTML=fc.length?(()=>{const mn=fc.reduce((a,r)=>r.dscr<a.dscr?r:a,fc[0]),mx=fc.reduce((a,r)=>r.ltv>a.ltv?r:a,fc[0]);
+    let prevV=null;const rows=fc.map(r=>{const st=r.stLtv.code!=='ok'?r.stLtv:r.stDscr;const sw=prevV&&prevV!==r.version.version;prevV=r.version.version;
+      return `<tr${sw?' class="cc-sw" title="Vanaf hier aflossingsschema '+r.version.version+'"':''}><td>${ccQLabel(r.T)}${sw?' <span class="badge b-gray">SL</span>':''}</td><td class="tr-right">${ccPct(r.ltv)}</td><td class="tr-right">${ccPct(r.dscr,0)}</td><td class="tr-right">${ccEUR(r.maxAmfm)}</td><td style="text-align:center"><span class="dot" title="${st.txt}" style="display:inline-block;background:${ccDot(st)}"></span></td></tr>`;}).join('');
+    return `<div style="display:flex;gap:18px;font-size:11px;color:var(--text2);margin-bottom:8px;flex-wrap:wrap"><span>Laagste DSCR <strong class="mono">${ccPct(mn.dscr,0)}</strong> (${ccQLabel(mn.T)})</span><span>Hoogste LTV <strong class="mono">${ccPct(mx.ltv)}</strong> (${ccQLabel(mx.T)})</span><span>${fc.length} testdata</span></div>`+
+    `<div class="cc-fc-wrap"><table class="data-table cc-fc"><thead><tr><th>Testdatum</th><th class="tr-right">LTV</th><th class="tr-right">DSCR</th><th class="tr-right">Max AM/FM</th><th style="text-align:center">Status</th></tr></thead><tbody>${rows}</tbody></table></div>`+
+    `<div class="hint">Drempels t/m 26-06-2030: LTV soft 62,5% / hard 67,5% · DSCR soft 130% / hard 120%; daarna 60% / 65% en 135% / 125%. Scenario: ${fc[0].scenName}. Schema: ${[...new Set(fc.map(r=>r.version.version))].join(' → ')} (SL = side letter).</div>`;})():'<div class="note">Geen scenariodata voor de covenant-vooruitblik.</div>';
 }
 
 function assetPnl(a){const gri=a.fixed+a.turn,r=gri/SJP_GRI;const opex={};let opexTot=0;for(const k in SJP_OPEX){opex[k]=Math.round(SJP_OPEX[k]*r);opexTot+=opex[k];}const nri=gri-opexTot,nonopex=Math.round(SJP_NONOPEX*r),interest=Math.round(a.fv*RATE_ON_VALUE);return {fixed:a.fixed,turn:a.turn,gri,opex,opexTot,nri,nonopex,interest,net:nri-nonopex-interest};}
@@ -1985,24 +1995,25 @@ function ccQuarterList(){const out=[];let q='2025-09-30';const end=CC.addM(CC.eo
 async function ccBase(){
   if(CCUI.cache.base)return CCUI.cache.base;
   const loans=await sbGet(`loans?select=*&fund_id=eq.${state.fundId}&order=created_at.asc`);const loan=loans&&loans[0];if(!loan)return null;
-  const [covs,versions,sched,deposits,vals,leases,thr]=await Promise.all([
+  const [covs,versions,sched,deposits,vals,leases,thr,omz]=await Promise.all([
     sbGet(`covenants?select=*&loan_id=eq.${loan.id}&active=eq.true`),
     sbGet(`loan_schedule_versions?select=*&loan_id=eq.${loan.id}&order=effective_from.asc`),
     sbGet(`loan_schedule?select=version,kind,due_date,interest,repayment,outstanding&loan_id=eq.${loan.id}&order=due_date.asc`),
     sbGet(`loan_deposit_balances?select=*&loan_id=eq.${loan.id}`),
     sbGet(`valuations?select=*&order=valuation_date.asc`),
     sbGet(`leases?select=*`),
-    sbGet(`turnover_rent_thresholds?select=year,threshold_1,threshold_2,share_1,share_2,fixed_rent_year,to_rent_actual&order=year.asc`)]);
-  CCUI.cache.base={loan,covs:covs||[],versions:versions||[],sched:sched||[],deposits:deposits||[],vals:vals||[],leases:leases||[],thr:thr||[]};
+    sbGet(`turnover_rent_thresholds?select=year,threshold_1,threshold_2,share_1,share_2,fixed_rent_year,to_rent_actual&order=year.asc`),
+    sbGet(`kpi_values?select=period_date,value&kpi_id=eq.0000aaaa-0000-0000-0000-000000000001&scenario=eq.actuals&grain=eq.maand&order=period_date.asc`)]);
+  CCUI.cache.base={loan,covs:covs||[],versions:versions||[],sched:sched||[],deposits:deposits||[],vals:vals||[],leases:leases||[],thr:thr||[],omzet:Object.fromEntries((omz||[]).map(x=>[String(x.period_date).slice(0,7),Number(x.value)]))};
   return CCUI.cache.base;}
 async function ccCf(scenId,from,to,types){
   const key=[scenId,from,to,types].join('|');if(CCUI.cache[key])return CCUI.cache[key];
   const or=encodeURIComponent('(line_path.like.Operating Expenses >*,line_path.like.Other Revenue > Other Revenue >*,line_path.like.Rental Revenue >*,line_path.like.Non-Operating Expenses > Fund Management >*)');
   const rows=await sbGet(`scenario_cashflows?select=period_end,period_type,line_path,amount&scenario_id=eq.${scenId}&period_type=in.(${types})&period_end=gte.${from}&period_end=lte.${to}&amount=neq.0&or=${or}&limit=5000`);
   const out=(rows||[]).map(r=>({p:r.period_end,t:r.period_type,l:r.line_path,a:Number(r.amount)}));CCUI.cache[key]=out;return out;}
-async function ccData(scenId,T){
+async function ccData(scenId,T,Tend){
   const base=await ccBase();if(!base)return null;
-  const cf=await ccCf(scenId,CC.addM(T,-48),CC.addM(T,15),'quarter,fy');
+  const cf=await ccCf(scenId,CC.addM(T,-48),CC.addM(Tend||T,15),'quarter,fy');
   const sl=await ccScenList();const bud=sl.find(s=>/^budget/i.test(s.name));const Y=CC.yr(T);
   const cfBudget=bud?await ccCf(bud.id,`${Y}-01-01`,`${Y}-12-31`,'fy'):[];
   return Object.assign({},base,{cf,cfBudget,scenName:(sl.find(s=>s.id===scenId)||{}).name||'',budgetName:bud?bud.name:null});}
@@ -2086,7 +2097,8 @@ async function ccForecastRows(){
   const s0=(typeof _fondsScen!=='undefined'&&_fondsScen&&_fondsScen!=='actuals')?_fondsScen:await ccDefaultScen();
   const sl=await ccScenList();const nm=(sl.find(s=>s.id===s0)||{}).name;
   const T0=ccTFromName(nm)||CC.eom(new Date().getFullYear(),Math.floor(new Date().getMonth()/3)*3||12);
-  const out=[];for(let k=0;k<=12;k+=3){const T=CC.addM(T0,k);const r=await ccRun(s0,T,{});if(!r)break;out.push(r);}
+  const N=20;const D=await ccData(s0,T0,CC.addM(T0,3*N));if(!D)return [];const out=[];
+  for(let i=0;i<=N;i++){const T=CC.addM(T0,3*i);const r=CC.compute(D,T,{});if(i>0&&r.nextMissing.length)break;r.scenName=D.scenName;out.push(r);}
   return out;}
 
 // ---------- Rapportage-tab: compliance certificate ----------
@@ -2165,63 +2177,54 @@ async function ccLoadSnapshots(){
   const rows=await sbGet(`report_snapshots?select=period_label,as_of_date,summary,published_at,published_by&fund_id=eq.${state.fundId}&report_type=eq.bank&order=published_at.desc&limit=12`);
   el.innerHTML=(rows&&rows.length)?rows.map(s=>`<div class="info-row"><span class="info-key">${s.period_label} · ${ccDate(s.published_at)}</span><span class="info-val txt" style="font-size:11px">${s.summary||''} · ${s.published_by||''}</span></div>`).join(''):'<div class="hint">Nog geen bevroren certificaten.</div>';}
 
+// Certificaat-PDF in het eerder aan de bank verstrekte format (1 pagina)
+function ccTurnoverPeriods(r){ // omzet + omzethuur per (deel)jaar binnen de 36 mnd vóór testdatum
+  const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const start=CC.addM(r.T,-35).slice(0,7),end=r.T.slice(0,7);const om=(r.D.omzet||{});const per={};
+  for(let k=-35;k<=0;k++){const ym=CC.addM(r.T,k).slice(0,7),y=+ym.slice(0,4);(per[y]=per[y]||{y,m:[],to:0,omzet:0,miss:0});per[y].m.push(+ym.slice(5,7));if(om[ym]!=null)per[y].omzet+=om[ym];else per[y].miss++;}
+  r.toByQ.forEach(q=>{const y=CC.yr(q.q);if(per[y])per[y].to+=q.v;});
+  return Object.values(per).sort((a,b)=>a.y-b.y).map(p=>({label:p.m.length===12?String(p.y):`${MON[p.m[0]-1]}–${MON[p.m[p.m.length-1]-1]} ${p.y}`,omzet:p.miss?null:p.omzet,to:p.to}));}
 function ccBuildPdf(r){
+  for(const fz of [10,9.5,9,8.5]){const doc=ccBuildPdfFs(r,fz);if(doc.getNumberOfPages()===1)return doc;if(fz===8.5)return doc;}}
+function ccBuildPdfFs(r,FZ){
   const {jsPDF}=window.jspdf;const doc=new jsPDF({unit:'mm',format:'a4'});const A=(r.D.loan.attributes)||{};
-  const W=210,M=22,TW=W-2*M;let y=22;const fs=(s,b)=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(s);};
-  const para=(txt,ind=0,gap=2)=>{fs(10);const lines=doc.splitTextToSize(txt,TW-ind);ccPage(lines.length*4.6);doc.text(lines,M+ind,y);y+=lines.length*4.6+gap;};
-  const num=(n,txt)=>{fs(10);const lines=doc.splitTextToSize(txt,TW-8);ccPage(lines.length*4.6);doc.text(n,M,y);doc.text(lines,M+8,y);y+=lines.length*4.6+2.5;};
-  function ccPage(h){if(y+h>275){doc.addPage();y=22;}}
+  const W=210,M=25,TW=W-2*M,LH=FZ*0.47;let y=25;
+  const fs=b=>{doc.setFont('helvetica',b?'bold':'normal');doc.setFontSize(FZ);};
+  const eur=n=>'€ '+ccNum(n);
+  const txt=(t,x,w,gap)=>{fs();const l=doc.splitTextToSize(t,w);doc.text(l,x,y);y+=l.length*LH+(gap==null?2.5:gap);};
+  const num=(n,t,ind)=>{fs();ind=ind||0;doc.text(n,M+ind,y);txt(t,M+ind+8,TW-ind-8);};
   const lender=A.lender_legal||'Berlin Hyp AG',borrower=A.borrower||'Stichting juridisch eigenaar Orange IM Parkeerfonds I';
   const amended=CERT.date>='2026-11-11';
-  fs(14,true);doc.text('COMPLIANCE CERTIFICATE',W/2,y,{align:'center'});y+=10;
-  fs(10);[['To:',lender],['From:',borrower],['Dated:',ccLong(CERT.date)]].forEach(([k,v])=>{fs(10,true);doc.text(k,M,y);fs(10);const l=doc.splitTextToSize(v,TW-20);doc.text(l,M+20,y);y+=l.length*4.6+1;});
-  y+=3;para('Dear Sirs,');
-  fs(10,true);const ttl=doc.splitTextToSize(`${A.facility_name||'Orange IM Sint Jorisplein, Amersfoort - EUR 20,000,000 facility agreement'} dated ${ccLong(A.agreement_date||'2025-06-26')}${amended?' (as amended by a side letter dated 11 November 2026)':''} (the Agreement)`,TW-10);
-  doc.text(ttl,W/2,y,{align:'center'});y+=ttl.length*4.6+4;
+  doc.setFont('helvetica','bold');doc.setFontSize(FZ+2);doc.text('Compliance Certificate',M,y);y+=LH+5;
+  [['To:',lender],['From:',borrower],['Dated:',ccLong(CERT.date)]].forEach(([k,v])=>{fs(true);doc.text(k,M,y);fs();const l=doc.splitTextToSize(v,TW-18);doc.text(l,M+18,y);y+=l.length*LH+1;});
+  y+=3;txt('Dear Sirs,',M,TW,3);
+  fs(true);const ttl=doc.splitTextToSize(`${A.facility_name||'Orange IM Sint Jorisplein, Amersfoort - EUR 20,000,000 facility agreement'} dated ${ccLong(A.agreement_date||'2025-06-26')}${amended?' (as amended by a side letter dated 11 November 2026)':''} (the Agreement)`,TW);
+  doc.text(ttl,M,y);y+=ttl.length*LH+3;
   num('1.','We refer to the Agreement. This is a Compliance Certificate. Terms defined in the Agreement have the same meaning when used in this Compliance Certificate unless given a different meaning in this Compliance Certificate.');
-  num('2.',`We confirm that, as at the Test Date of ${ccLong(r.T)}:`);
-  [['(a)',`Loan to Value is ${ccPct(r.ltv)} (latest Valuation of the Property: ${ccE(r.valuation)});`],['(b)',`Debt Service Cover Ratio is ${ccPct(r.dscr,0)}; and`],['(c)',`The Maximum AM/FM Fee Amount is ${ccE(r.maxAmfm)}.`]].forEach(([a,t])=>{fs(10);doc.text(a,M+8,y);const l=doc.splitTextToSize(t,TW-18);doc.text(l,M+18,y);y+=l.length*4.6+1.5;});
-  y+=1;num('3.','We attach the relevant rent rolls that are relevant for the calculation of the Rolling Historic 12-months NRI Amount in the context of the Debt Service Cover Ratio and set out below calculations establishing the figures above:');
-  const tbl=(head,body,opts)=>{ccPage(20);doc.autoTable(Object.assign({startY:y,head:[head],body,margin:{left:M+8,right:M},theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6,lineColor:[200,200,200],lineWidth:.1},headStyles:{fillColor:[240,240,240],textColor:20,fontStyle:'bold'},columnStyles:{1:{halign:'right',cellWidth:34},2:{halign:'right',cellWidth:18}}},opts||{}));y=doc.lastAutoTable.finalY+4;};
-  const sub=t=>{ccPage(10);fs(9.5,true);doc.text(t,M+8,y);y+=4;};
-  sub('A. Loan to Value');
-  tbl(['','Amount',''],[['Loan outstanding',ccE(r.loanOut),''],['Less: amounts on Deposit Account available to (p)repay the Loan',ccE(r.deposit),''],['Market value of the Property (Valuation '+ccDate(r.valuationDate)+')',ccE(r.valuation),''],['Loan to Value','',ccPct(r.ltv)]]);
-  sub('B. Rolling Historic Average 12-months NRI Amount (turnover based Rental Income)');
-  const byY={};r.toByQ.forEach(q=>{const yy=CC.yr(q.q);(byY[yy]=byY[yy]||{n:0,v:0});byY[yy].n++;byY[yy].v+=q.v;});
-  tbl(['Period (36 months preceding the Test Date)','Turnover Rent','Months'],Object.keys(byY).sort().map(k=>[k,ccE(byY[k].v),String(byY[k].n*3)]).concat([['Total 36 months',ccE(r.to36),'36'],['Divided by three',ccE(r.rollingTo),'']]));
-  sub('C. Debt Service Cover Ratio');
-  tbl(['Projected Net Rental Income (12 months following the Test Date)','Amount',''],[
-    ['Fixed Rental Income'+(r.opt&&r.opt.indexation?' (incl. notified indexation)':' (no rental uplift assumed)'),ccE(r.fixedProj),''],
-    ['Turnover based Rental Income: projected '+ccE(r.toProj)+', capped at Rolling Historic Average',ccE(r.toUsed),''],
-    ['Rental Income',ccE(r.riProj),''],
-    [`Opex: higher of 14,5% of Rental Income (${ccE(r.opexMin)}) and actual Opex past 12 months (${ccE(r.opexActualLtm)})`,'('+ccE(r.opexProj)+')',''],
-    ['Projected Net Rental Income',ccE(r.nri),''],
-    ['Projected interest (12 months following the Test Date)',ccE(r.dsInterest),''],
-    ['Projected amortisations (12 months following the Test Date)',ccE(r.dsRepay),''],
-    ['Projected Debt Service',ccE(r.ds),''],
-    ['Debt Service Cover Ratio','',ccPct(r.dscr,0)]]);
-  sub('D. Maximum AM/FM Fee Amount (12 months preceding the Test Date)');
-  tbl(['','Amount',''],[['Rental Income',ccE(r.riLtm),''],['Opex (disregarding asset/property/fund management fees; minimum 14,5%)','('+ccE(r.opexDeemedExFees)+')',''],['Rental Income minus Opex',ccE(r.riLtm-r.opexDeemedExFees),''],['3% = Maximum AM/FM Fee Amount',ccE(r.maxAmfm),'']]);
+  num('2.',`We confirm that, as at ${ccLong(r.T)} (the Test Date):`);y-=1;
+  [['a.',`Loan to Value is ${ccPct(r.ltv)} (latest valuation is EUR ${ccNum(r.valuation)});`],['b.',`Debt Service Cover Ratio is ${ccPct(r.dscr,0)}; and`],['c.',`The Maximum AM/FM Fee Amount is EUR ${ccNum(r.maxAmfm)}.`]].forEach(([a,t])=>{fs();doc.text(a,M+8,y);txt(t,M+16,TW-16,1.2);});
+  y+=1.5;num('3.','We attach the relevant rent rolls that are relevant for the calculation of the Rolling Historic 12-months NRI Amount in the context of the Debt Service Cover Ratio and set out below calculations establishing the figures above:');
+  const st={font:'helvetica',fontSize:FZ-0.5,cellPadding:1.3,lineColor:[170,170,170],lineWidth:.1,textColor:20};
+  const P=ccTurnoverPeriods(r);
+  doc.autoTable({startY:y,margin:{left:M+8,right:M+18},theme:'grid',styles:st,headStyles:{fillColor:[255,255,255],textColor:20,fontStyle:'bold'},
+    columnStyles:{1:{halign:'right'},2:{halign:'right'}},head:[['Year','Turnover','Turnover Rent']],
+    body:P.map(p=>[p.label,p.omzet==null?'n/a':eur(p.omzet),eur(p.to)])});
+  y=doc.lastAutoTable.finalY+5;
+  txt(`The 36-month average annual Turnover Rent is EUR ${ccNum(r.rollingTo)}.`,M+8,TW-8,3);
+  const opexNote=`Opex: ${eur(r.opexActualLtm)}`;
+  doc.autoTable({startY:y,margin:{left:M+8,right:M},theme:'grid',styles:st,
+    head:[[{content:'DSCR calculation:',colSpan:3,styles:{fontStyle:'bold',fillColor:[255,255,255],textColor:20}}]],
+    columnStyles:{0:{cellWidth:62},1:{halign:'right',cellWidth:32},2:{cellWidth:'auto'}},
+    body:[['Rental Income',eur(r.riProj),''],['Opex (min 14,5%)',eur(r.opexProj),opexNote],['Projected Net Rental Income',eur(r.nri),''],['Projected Debt Service',eur(r.ds),''],[{content:'Debt Service Cover Ratio',styles:{fontStyle:'bold'}},{content:ccPct(r.dscr,0),styles:{fontStyle:'bold'}},'']]});
+  y=doc.lastAutoTable.finalY+5;
   let n=4;
   num(`${n}.`,CERT.noDefault?'We confirm that no Default is continuing.':(CERT.defaultTxt||'[Specify any Default that is continuing and the steps, if any, being taken to remedy it.]'));n++;
   if(CERT.ins){num(`${n}.`,'Please find attached evidence that the insurance cover in force in respect of the Property still complies with the terms of this Agreement and the necessary premia have been paid.');n++;}
   if(document.getElementById('crPt').checked){num(`${n}.`,'We confirm our (continuing) compliance with Clause 21.16 (Prohibited Transactions – German Banking Act) and, accordingly, the Facility not constituting a Prohibited Transaction.');n++;}
-  ccPage(45);y+=6;fs(10);doc.text('Signed:',M,y);y+=20;doc.text('…………………………………………',M,y);y+=6;
-  fs(10,true);doc.text('By: '+CERT.signer,M,y);y+=5;fs(10);const tl=doc.splitTextToSize('Title: '+CERT.title,TW);doc.text(tl,M,y);y+=tl.length*4.6;
-  // Bijlage: rent roll
-  doc.addPage();y=22;fs(12,true);doc.text('Annex – Rent roll as at '+ccLong(r.T),M,y);y+=8;
-  const L=(r.D.leases||[]);const thrY=(r.D.thr||[]).find(t=>t.year===CC.yr(r.T))||{};
-  doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.6},headStyles:{fillColor:[240,240,240],textColor:20},
-    head:[['Tenant','Area / units','Fixed rent p.a.','Turnover rent','Index','Start','Expiry']],
-    body:L.map(l=>[l.tenant,l.area_or_units||'',ccE(+l.annual_rent),l.turnover_rent?`50% above ${ccE(thrY.threshold_1)}; 70% above ${ccE(thrY.threshold_2)} (${CC.yr(r.T)})`:'-',(l.index_basis||'')+(l.index_date?' · '+ccDate(l.index_date):''),ccDate(l.start_date),ccDate(l.expiry_date)])});
-  y=doc.lastAutoTable.finalY+6;
-  sub2(doc,'Turnover rent by period used in section B',M,y);y+=4;
-  doc.autoTable({startY:y,margin:{left:M,right:M},theme:'grid',styles:{font:'helvetica',fontSize:8.5,cellPadding:1.4},headStyles:{fillColor:[240,240,240],textColor:20},columnStyles:{1:{halign:'right'}},
-    head:[['Quarter','Turnover rent','Basis']],body:r.toByQ.map(q=>[ccQLabel(q.q),ccE(q.v),q.src==='scenario'?'actual/forecast per quarter':'calendar-year amount pro rata'])});
-  const pc=doc.getNumberOfPages();for(let i=1;i<=pc;i++){doc.setPage(i);fs(7.5);doc.setTextColor(130);doc.text(`Compliance Certificate ${ccQLabel(r.T)} · ${borrower} · page ${i} of ${pc}`,W/2,290,{align:'center'});doc.setTextColor(0);}
+  y+=3;fs();doc.text('Signed:',M,y);y+=16;doc.text('…………………………………',M,y);y+=LH+2;
+  doc.text('By: '+CERT.signer,M,y);y+=LH+1.5;txt('Title: '+CERT.title,M,TW,0);
   return doc;
 }
-function sub2(doc,t,x,y){doc.setFont('helvetica','bold');doc.setFontSize(9.5);doc.text(t,x,y);}
 
 function renderFinanciering(){
   const now=new Date();
