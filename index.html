@@ -1685,18 +1685,24 @@ async function saveNav(){
 // FASE 4 — totaalrendement (= direct + indirect over het laatste jaar met een NAV-paar)
 function pctS(v,dec){return (v>=0?'+':'−')+Math.abs(v).toFixed(dec==null?2:dec).replace('.',',')+'%';}
 function computeReturns(distRows, navRows, kapitaal){
-  const out={direct:null,indirect:null,totaal:null,refYear:null};
+  // Totaal rendement lopend (boek)jaar = direct (uitkering YTD / kapitaal) + indirect (NAV-mutatie t.o.v. vorig jaareinde).
+  // Referentiejaar = meest recente jaar met uitkering- of NAV-data; zonder NAV-update in dat jaar is indirect 0%.
+  const out={direct:null,indirect:null,totaal:null,refYear:null,label:null,navNote:null};
   if(!navRows||!navRows.length)return out;
   const nav=[...navRows].sort((a,b)=>String(a.peildatum)<String(b.peildatum)?-1:1);
-  const last=nav[nav.length-1];
-  const refYear=+String(last.peildatum).slice(0,4);
-  const navEnd=Number(last.nav_per_participatie);
-  const prior=nav.filter(r=>+String(r.peildatum).slice(0,4)<refYear);
+  const dist=[...(distRows||[])].sort((a,b)=>String(a.peildatum)<String(b.peildatum)?-1:1);
+  const yr=r=>+String(r.peildatum).slice(0,4);
+  const refYear=Math.max(yr(nav[nav.length-1]),dist.length?yr(dist[dist.length-1]):0);
+  const prior=nav.filter(r=>yr(r)<refYear),inYear=nav.filter(r=>yr(r)===refYear);
   const navStart=prior.length?Number(prior[prior.length-1].nav_per_participatie):Number(nav[0].nav_per_participatie);
+  const navEnd=inYear.length?Number(inYear[inYear.length-1].nav_per_participatie):navStart;
   out.refYear=refYear;
   out.indirect=navStart?(navEnd/navStart-1)*100:null;
-  const d=(distRows||[]).find(r=>Number(r.jaar)===refYear);
+  if(!inYear.length&&prior.length)out.navNote='laatste NAV '+ccDate(prior[prior.length-1].peildatum);
+  const dY=dist.filter(r=>yr(r)===refYear),d=dY[dY.length-1];
   out.direct=(d&&kapitaal)?Number(d.uitkering)/kapitaal*100:null;
+  const asof=[d&&d.peildatum,inYear.length&&inYear[inYear.length-1].peildatum].filter(Boolean).sort().pop();
+  out.label=(asof&&String(asof).slice(5)!=='12-31')?('YTD t/m '+ccDate(asof)):String(refYear);
   if(out.direct!=null&&out.indirect!=null)out.totaal=out.direct+out.indirect;
   return out;
 }
@@ -1705,7 +1711,7 @@ async function loadTotalReturn(){
   if(_distCache===null){const r=await sbGet(`v_actuals_distributions?select=peildatum,jaar,uitkering&order=peildatum.desc`);_distCache=r||[];}
   if(_navCache===null){const r=await sbGet(`nav_history?select=peildatum,nav_per_participatie&fund_id=eq.${state.fundId}&order=peildatum.asc`);_navCache=r||[];}
   const R=computeReturns(_distCache,_navCache,MASTER.kapitaal||18640000);
-  if(R.totaal!=null){setTxt('fdTotaal',pctS(R.totaal));const s=document.getElementById('fdTotaalSub');if(s)s.textContent=`direct ${pctS(R.direct)} · indirect ${pctS(R.indirect)} · ${R.refYear}`;}
+  if(R.totaal!=null){setTxt('fdTotaal',pctS(R.totaal));const s=document.getElementById('fdTotaalSub');if(s)s.textContent=`direct ${pctS(R.direct)} · indirect ${pctS(R.indirect)}${R.navNote?' ('+R.navNote+')':''} · ${R.label}`;}
 }
 async function loadFondsenOverview(){
   const card=document.querySelector('.fund-card[data-fundid]');
@@ -1732,7 +1738,7 @@ async function loadFondsenOverview(){
     setTxt('foDirectSub','uitkering / kapitaal · '+(ye?('boekjaar '+d.jaar):('YTD t/m '+ccDate(d.peildatum))));
   }
   const R=computeReturns(distRows,navRows,kap);
-  if(R.totaal!=null){setTxt('foTotaal',pctS(R.totaal));setTxt('foTotaalSub',`direct ${pctS(R.direct)} · indirect ${pctS(R.indirect)} · ${R.refYear}`);}
+  if(R.totaal!=null){setTxt('foTotaal',pctS(R.totaal));setTxt('foTotaalSub',`direct ${pctS(R.direct)} · indirect ${pctS(R.indirect)}${R.navNote?' ('+R.navNote+')':''} · ${R.label}`);}
   if(loanRows&&loanRows[0]){const p=Number(loanRows[0].principal), tax=assetRows&&assetRows[0]?Number(assetRows[0].latest_fair_value):33000000;
     if(tax)setTxt('foLtv',(p/tax*100).toFixed(1).replace('.',',')+'%');}
 }
