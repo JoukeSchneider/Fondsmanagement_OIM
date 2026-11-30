@@ -363,7 +363,10 @@ select.ctrl-select{padding:7px 11px;border:1px solid var(--border2);border-radiu
 
  <!-- RENT ROLL PER ASSET -->
  <div class="section-label mt12">Rent roll · deze asset</div>
- <div class="info-card" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Huurder</th><th class="tr-right">Plaatsen</th><th class="tr-right">Vaste huur p.j.</th><th class="tr-right">Omzethuur</th><th>Index</th><th>Einddatum</th><th class="tr-right">WALT</th><th class="tr-right">Huur/omzet</th></tr></thead><tbody id="rrAssetBody"></tbody></table></div>
+ <div class="info-card" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Huurder</th><th class="tr-right">Plaatsen</th><th class="tr-right">Vaste huur p.j.</th><th class="tr-right">Omzethuur</th><th>Index</th><th>Einddatum</th><th class="tr-right">WALT</th><th class="tr-right">Huur/omzet</th><th class="tr-right">Factuur</th></tr></thead><tbody id="rrAssetBody"></tbody></table></div>
+
+ <div class="section-label mt12">Opgeslagen huurdocumenten</div>
+ <div class="info-card" style="overflow-x:auto"><table class="data-table"><thead><tr><th>Document</th><th>Periode</th><th class="tr-right">Factuurnr.</th><th>Status</th><th>Aangemaakt</th><th class="tr-right">Download</th></tr></thead><tbody id="rentDocsBody"><tr><td colspan="6" style="color:var(--text2)">Laden&hellip;</td></tr></tbody></table></div>
 
  <div class="section-label mt12">Omzetontwikkeling</div>
  <div id="ctrlSlot-asset"></div>
@@ -1352,8 +1355,8 @@ function renderAssetFinancials(){
 function renderRentRollAsset(){
   const sel=selList();const a=sel[0];if(!a)return;
   document.getElementById('rrAssetBody').innerHTML=
-    `<tr><td style="font-family:'DM Sans'">${a.tenant}</td><td class="tr-right">${a.spaces}</td><td class="tr-right" id="rrAssetFixed">${fmtEUR(a.fixed)}</td><td class="tr-right" id="rrAssetTurn">${fmtEUR(a.turn)}</td><td style="font-family:'DM Sans'">${a.index}</td><td>${a.expiry}</td><td class="tr-right">${a.walt.toFixed(1)} jr</td><td class="tr-right"><span id="rrAssetRatio">&mdash;</span>
-  <a href="#" title="Huurnota / indexatiebrief genereren" onclick="rentDocMenu('${a.id}');return false" style="text-decoration:none;color:var(--text3);font-size:12px;margin-left:6px">&#x2913;</a></td></tr>`;
+    `<tr><td style="font-family:'DM Sans'">${a.tenant}</td><td class="tr-right">${a.spaces}</td><td class="tr-right" id="rrAssetFixed">${fmtEUR(a.fixed)}</td><td class="tr-right" id="rrAssetTurn">${fmtEUR(a.turn)}</td><td style="font-family:'DM Sans'">${a.index}</td><td>${a.expiry}</td><td class="tr-right">${a.walt.toFixed(1)} jr</td><td class="tr-right" id="rrAssetRatio">&mdash;</td><td class="tr-right"><a href="#" title="Huurfactuur / indexatiebrief genereren" onclick="rentDocMenu('${a.id}');return false" style="text-decoration:none;color:var(--text3);font-size:14px">&#x2913;</a></td></tr>`;
+  if(window.renderRentDocsList)renderRentDocsList(a.id,'rentDocsBody');
 }
 
 async function loadAssetViewKpis(){
