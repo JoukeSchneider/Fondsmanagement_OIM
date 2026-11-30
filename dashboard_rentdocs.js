@@ -1,5 +1,5 @@
-/* dashboard_rentdocs.js — wiring huurnota + indexatiebrief. In eigen scope (IIFE):
-   exposeert enkel window.rentDocMenu / window.genNota / window.genBrief.
+/* dashboard_rentdocs.js - wiring huurnota + indexatiebrief + opgeslagen-documentenlijst.
+   In eigen scope (IIFE); exposeert window.rentDocMenu / genNota / genBrief / renderRentDocsList / rentDocOpen.
    Vereist: pdfmake, vfs_fonts, rentdocs.js eerder in <head>. Gebruikt dashboard-globals SB_URL, SB_KEY, sbToken, sbGet, sbPost, AUTH, pdfMake. */
 (function(){
 "use strict";
@@ -15,6 +15,7 @@ const user=()=>(typeof AUTH!=='undefined'&&AUTH.email)||null;
 async function fetchYear(leaseId,year){const r=await sbGet(`turnover_rent_thresholds?select=*&lease_id=eq.${leaseId}&year=eq.${year}`);return r&&r[0];}
 function qDates(year,q){const qm={1:1,2:4,3:7,4:10}[q];let im=qm-1,iy=year;if(im===0){im=12;iy=year-1;}const last=new Date(iy,im,0).getDate();return {issue:new Date(iy,im-1,1),due:new Date(iy,im-1,last)};}
 async function register(rec){try{await sbPost('rent_documents',rec);}catch(e){console.warn('rent_documents insert',e.message);}}
+function refreshList(leaseKey){try{if(document.getElementById('rentDocsBody'))renderRentDocsList(leaseKey,'rentDocsBody');}catch(e){}}
 
 async function genNota(leaseKey,year,q,invno){
   const L=RENT_LEASES[leaseKey];const row=await fetchYear(L.lease_id,year);
@@ -23,9 +24,10 @@ async function genNota(leaseKey,year,q,invno){
   const data={tenant:L.tenant,object:L.object,issueDate:rentdocs.datum(dt.issue),period:`${q}e kwartaal ${year}`,due:rentdocs.datum(dt.due),invno,
     vaste:n.vaste,voorschotVar:n.voorschotVar,promotie:n.promotie,service:n.service,subtotaal:n.subtotaal,btw:n.btw,totaal:n.totaal};
   pdfMake.createPdf(rentdocs.buildNotaDoc(data,LOGO)).getBlob(async blob=>{
-    trigger(blob,`Huurnota_Q${q}_${year}_${invno}.pdf`);
+    trigger(blob,`Huurfactuur_Q${q}_${year}_${invno}.pdf`);
     const path=`sint-jorisplein/${year}/nota_Q${q}_${invno}.pdf`;
     if(await upload(blob,path))await register({lease_id:L.lease_id,asset_id:L.asset_id,doc_type:'nota',year,quarter:q,invoice_number:invno,issue_date:iso(dt.issue),due_date:iso(dt.due),period_label:`${q}e kwartaal ${year}`,amounts:n,status:'concept',file_pdf_path:path,created_by:user()});
+    refreshList(leaseKey);
   });
 }
 async function genBrief(leaseKey,year){
@@ -38,6 +40,7 @@ async function genBrief(leaseKey,year){
     trigger(blob,`Indexatiebrief_${year}.pdf`);
     const path=`sint-jorisplein/${year}/indexatiebrief.pdf`;
     if(await upload(blob,path))await register({lease_id:L.lease_id,asset_id:L.asset_id,doc_type:'indexatiebrief',year,issue_date:iso(new Date(year-1,11,1)),amounts:{o,n,drempel1:+rowN.threshold_1,drempel2:+rowN.threshold_2},status:'concept',file_pdf_path:path,created_by:user()});
+    refreshList(leaseKey);
   });
 }
 function rentDocMenu(leaseKey){
@@ -49,5 +52,24 @@ function rentDocMenu(leaseKey){
   const invno=prompt('Factuurnummer:');if(!invno)return;
   genNota(leaseKey,year,q,invno);
 }
+
+// --- Opgeslagen-documentenlijst ---
+async function renderRentDocsList(leaseKey,tbodyId){
+  const tb=document.getElementById(tbodyId);if(!tb)return;
+  const L=RENT_LEASES[leaseKey];
+  if(!L){tb.innerHTML='<tr><td colspan="6" style="color:var(--text2)">&mdash;</td></tr>';return;}
+  const rows=await sbGet(`rent_documents?select=doc_type,year,quarter,invoice_number,status,created_at,file_pdf_path&lease_id=eq.${L.lease_id}&order=created_at.desc`);
+  if(!rows||!rows.length){tb.innerHTML='<tr><td colspan="6" style="color:var(--text2)">Nog geen documenten gegenereerd.</td></tr>';return;}
+  tb.innerHTML=rows.map(r=>{
+    const naam=r.doc_type==='nota'?'Huurfactuur':'Indexatiebrief';
+    const periode=r.doc_type==='nota'?`Q${r.quarter} ${r.year}`:`${r.year}`;
+    const dt=(r.created_at||'').slice(0,10);
+    const path=(r.file_pdf_path||'').replace(/'/g,"\\'");
+    const dl=path?`<a href="#" title="Download" onclick="rentDocOpen('${path}');return false" style="text-decoration:none;color:var(--text3);font-size:14px">&#x2913;</a>`:'&mdash;';
+    return `<tr><td>${naam}</td><td>${periode}</td><td class="tr-right">${r.invoice_number||'&mdash;'}</td><td>${r.status}</td><td>${dt}</td><td class="tr-right">${dl}</td></tr>`;
+  }).join('');
+}
+
 window.genNota=genNota;window.genBrief=genBrief;window.rentDocMenu=rentDocMenu;
+window.renderRentDocsList=renderRentDocsList;window.rentDocOpen=signOpen;
 })();
