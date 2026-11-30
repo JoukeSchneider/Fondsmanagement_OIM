@@ -11,11 +11,12 @@ const SJE={naam:"Stichting Juridisch Eigenaar Orange IM Parkeerfonds I",adres:"W
   iban:"NL98 ABNA 0147 8649 17",bic:"ABNANL2A",kvk:"97203343",btw:"NL867949533B01",contact:"parkeerfondsen@orangeim.nl"};
 const CLR_ORANGE="#E8491D";
 
-function footer(){return function(){return {columns:[{width:'*',text:''},
-  {width:170,stack:[{text:'—',color:CLR_ORANGE},
-    {text:'Stichting Juridisch\nEigenaar Orange IM\nParkeerfonds I\nWibautstraat 137-H,\n1097 DN\nAmsterdam, The Netherlands',color:CLR_ORANGE,fontSize:8,margin:[0,2,0,4]},
+function footer(){return function(){return {margin:[0,0,0,20],columns:[{width:'*',text:''},
+  {width:135,stack:[{text:'—',color:CLR_ORANGE},
+    {text:'Stichting Juridisch Eigenaar\nOrange IM Parkeerfonds I\nWibautstraat 137-H,\n1097 DN Amsterdam,\nThe Netherlands',color:CLR_ORANGE,fontSize:8,margin:[0,2,0,4]},
     {text:'—',color:CLR_ORANGE},{text:'OrangeIM.nl',color:CLR_ORANGE,fontSize:8,margin:[0,2,0,6]},
-    {text:'Chamber of Commerce '+SJE.kvk,fontSize:7,color:'#333'}]}],margin:[56,0,56,20]};};}
+    {text:'Chamber of Commerce '+SJE.kvk,fontSize:7,color:'#333'}]},
+  {width:60,text:''}]};};}
 function header(logo){return function(){return {columns:[{width:'*',text:''},{image:logo,width:135,margin:[0,26,60,0]}]};};}
 const tblLayout=(ruleRows)=>({hLineWidth:(i)=>ruleRows.includes(i)?0.75:0,vLineWidth:()=>0,
   paddingTop:()=>2,paddingBottom:()=>2,paddingLeft:()=>0,paddingRight:()=>6,hLineColor:()=>'#000'});

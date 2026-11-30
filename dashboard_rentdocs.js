@@ -11,7 +11,7 @@ function trigger(blob,fn){const u=URL.createObjectURL(blob);const a=document.cre
 async function upload(blob,path,ct){const r=await fetch(`${SB_URL}/storage/v1/object/rent-documents/${encodeURI(path)}`,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+sbToken(),'x-upsert':'true','content-type':ct||'application/pdf'},body:blob});if(!r.ok){console.warn('rentUpload',await r.text().catch(()=>r.status));return false;}return true;}
 async function signOpen(path){const r=await fetch(`${SB_URL}/storage/v1/object/sign/rent-documents/${encodeURI(path)}`,{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+sbToken(),'content-type':'application/json'},body:JSON.stringify({expiresIn:3600})});const j=await r.json().catch(()=>null);if(j&&j.signedURL)window.open(SB_URL+'/storage/v1'+j.signedURL,'_blank');else alert('Downloadlink maken mislukt.');}
 const iso=d=>d.toISOString().slice(0,10);
-const user=()=>(typeof AUTH!=='undefined'&&AUTH.user&&AUTH.user.email)||null;
+const user=()=>(typeof AUTH!=='undefined'&&AUTH.email)||null;
 async function fetchYear(leaseId,year){const r=await sbGet(`turnover_rent_thresholds?select=*&lease_id=eq.${leaseId}&year=eq.${year}`);return r&&r[0];}
 function qDates(year,q){const qm={1:1,2:4,3:7,4:10}[q];let im=qm-1,iy=year;if(im===0){im=12;iy=year-1;}const last=new Date(iy,im,0).getDate();return {issue:new Date(iy,im-1,1),due:new Date(iy,im-1,last)};}
 async function register(rec){try{await sbPost('rent_documents',rec);}catch(e){console.warn('rent_documents insert',e.message);}}
@@ -42,9 +42,9 @@ async function genBrief(leaseKey,year){
 }
 function rentDocMenu(leaseKey){
   if(!RENT_LEASES[leaseKey]){alert('Nog geen huurdocumenten geconfigureerd voor dit object.');return;}
-  const kind=prompt('Huurdocument — typ "brief" of "nota":','nota');if(!kind)return;
+  const kind=prompt('Welk document? Typ "Huurfactuur" of "Indexatiebrief":','Huurfactuur');if(!kind)return;
   const year=+prompt('Jaar:',String(new Date().getFullYear()+1));if(!year)return;
-  if(/brief/i.test(kind))return genBrief(leaseKey,year);
+  if(/index|brief/i.test(kind))return genBrief(leaseKey,year);
   const q=+prompt('Kwartaal (1-4):','1');if(!(q>=1&&q<=4))return;
   const invno=prompt('Factuurnummer:');if(!invno)return;
   genNota(leaseKey,year,q,invno);
