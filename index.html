@@ -7,6 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/pdfmake.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pdfmake@0.2.20/build/vfs_fonts.js"></script>
+<script src="rentdocs.js"></script>
+<script src="dashboard_rentdocs.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
@@ -1348,7 +1352,8 @@ function renderAssetFinancials(){
 function renderRentRollAsset(){
   const sel=selList();const a=sel[0];if(!a)return;
   document.getElementById('rrAssetBody').innerHTML=
-    `<tr><td style="font-family:'DM Sans'">${a.tenant}</td><td class="tr-right">${a.spaces}</td><td class="tr-right" id="rrAssetFixed">${fmtEUR(a.fixed)}</td><td class="tr-right" id="rrAssetTurn">${fmtEUR(a.turn)}</td><td style="font-family:'DM Sans'">${a.index}</td><td>${a.expiry}</td><td class="tr-right">${a.walt.toFixed(1)} jr</td><td class="tr-right" id="rrAssetRatio">&mdash;</td></tr>`;
+    `<tr><td style="font-family:'DM Sans'">${a.tenant}</td><td class="tr-right">${a.spaces}</td><td class="tr-right" id="rrAssetFixed">${fmtEUR(a.fixed)}</td><td class="tr-right" id="rrAssetTurn">${fmtEUR(a.turn)}</td><td style="font-family:'DM Sans'">${a.index}</td><td>${a.expiry}</td><td class="tr-right">${a.walt.toFixed(1)} jr</td><td class="tr-right"><span id="rrAssetRatio">&mdash;</span>
+  <a href="#" title="Huurnota / indexatiebrief genereren" onclick="rentDocMenu('${a.id}');return false" style="text-decoration:none;color:var(--text3);font-size:12px;margin-left:6px">&#x2913;</a></td></tr>`;
 }
 
 async function loadAssetViewKpis(){
